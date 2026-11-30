@@ -1,0 +1,7 @@
+server:
+  listen: ":8080"
+backends:
+  memory:
+    - name: "memory"
+      retention_minutes: 5
+routes: []
