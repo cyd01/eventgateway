@@ -1,0 +1,375 @@
+openapi: 3.0.3
+info:
+  title: Event Gateway API
+  description: >-
+    API pour la publication, l'ingestion et la souscription aux événements.
+    Toutes les opérations acceptent le header HTTP facultatif `X-Correlation-Id`.
+    S'il n'est pas fourni, un identifiant est généré. Celui reçu ou généré est
+    renvoyé dans le header de réponse `X-Correlation-Id`.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Serveur local
+
+paths:
+  /health:
+    get:
+      summary: Vérifier l'état de santé du serveur
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Serveur opérationnel
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /api/v1/events:
+    get:
+      summary: Récupérer l'historique des événements
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: topic
+          in: query
+          description: Filtrer par sujet (topic)
+          schema:
+            type: string
+        - name: after
+          in: query
+          description: Récupérer les événements après ce timestamp
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          description: Nombre maximum d'événements à retourner
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Liste des événements
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventsResponse'
+        '500':
+          description: Erreur interne du serveur
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+
+    post:
+      summary: Publier un nouvel événement
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishRequest'
+      responses:
+        '202':
+          description: Événement accepté et en cours de distribution
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishResult'
+        '400':
+          description: Requête invalide (topic ou payload manquant)
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+        '500':
+          description: Erreur lors de l'enregistrement de l'événement
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+
+  /api/v1/subscriptions:
+    post:
+      summary: Créer une nouvelle souscription
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionRequest'
+      responses:
+        '201':
+          description: Souscription créée avec succès
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+        '400':
+          description: Paramètres manquants (backend ou topic)
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+        '404':
+          description: Backend inconnu
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+        '502':
+          description: Erreur lors de la connexion au backend
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+
+  /api/v1/subscriptions/{id}/events:
+    get:
+      summary: Récupérer les événements d'une souscription (Pull)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: id
+          in: path
+          required: true
+          description: ID de la souscription
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Nombre d'événements à récupérer
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Liste d'événements en attente dans le buffer
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventsResponse'
+        '404':
+          description: Souscription non trouvée
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+
+  /api/v1/subscriptions/{id}/stream:
+    get:
+      summary: Écouter le flux d'événements en temps réel (SSE)
+      description: Utilise Server-Sent Events (SSE) pour streamer les événements.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: id
+          in: path
+          required: true
+          description: ID de la souscription
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Flux d'événements (text/event-stream)
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+        '404':
+          description: Souscription non trouvée
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+        '500':
+          description: Streaming non supporté par le client
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+
+  /api/v1/subscriptions/{id}:
+    delete:
+      summary: Supprimer une souscription
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: id
+          in: path
+          required: true
+          description: ID de la souscription
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Souscription supprimée
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: deleted
+        '404':
+          description: Souscription non trouvée
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+
+components:
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Identifiant de corrélation fourni par le client ou généré par le serveur.
+      schema:
+        type: string
+      example: "550e8400-e29b-41d4-a716-446655440000"
+  headers:
+    CorrelationId:
+      description: Identifiant de corrélation reçu ou généré pour cette requête.
+      schema:
+        type: string
+      example: "550e8400-e29b-41d4-a716-446655440000"
+  schemas:
+    Event:
+      type: object
+      required:
+        - id
+        - topic
+        - timestamp
+        - payload
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        topic:
+          type: string
+          example: "user.signup"
+        key:
+          type: string
+          example: "user_123"
+        timestamp:
+          type: string
+          format: date-time
+        source:
+          type: string
+          example: "rest"
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            x-event-gateway-path: "rest"
+            X-Correlation-Id: "550e8400-e29b-41d4-a716-446655440000"
+        payload:
+          type: object
+          description: Contenu brut de l'événement (JSON)
+
+    Delivery:
+      type: object
+      properties:
+        backend:
+          type: string
+          example: "kafka"
+        status:
+          type: string
+          example: "published"
+        error:
+          type: string
+          example: "connection refused"
+
+    PublishResult:
+      type: object
+      properties:
+        event:
+          $ref: '#/components/schemas/Event'
+        deliveries:
+          type: array
+          items:
+            $ref: '#/components/schemas/Delivery'
+
+    PublishRequest:
+      type: object
+      required:
+        - topic
+        - payload
+      properties:
+        topic:
+          type: string
+        key:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: Les headers fournis sont complétés par le X-Correlation-Id de la requête HTTP.
+          example:
+            X-Correlation-Id: "550e8400-e29b-41d4-a716-446655440000"
+        payload:
+          type: object
+        backend:
+          type: string
+          description: Backend spécifique pour cette publication
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: "ok"
+        backends:
+          type: integer
+          example: 3
+
+    SubscriptionRequest:
+      type: object
+      required:
+        - backend
+        - topic
+      properties:
+        backend:
+          type: string
+        topic:
+          type: string
+        buffer:
+          type: integer
+          default: 256
+          maximum: 10000
+
+    SubscriptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        backend:
+          type: string
+        topic:
+          type: string
+        status:
+          type: string
+          example: "active"
+
+    EventsResponse:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        count:
+          type: integer

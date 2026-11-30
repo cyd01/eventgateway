@@ -1,0 +1,69 @@
+server:
+  listen: ":8080"
+  #tls:
+  #  cert_file: "/etc/eventgateway/tls/server.crt"
+  #  key_file: "/etc/eventgateway/tls/server.key"
+  #  key_passphrase: "change-me"
+  #  min_version: "TLS1.2"
+  #  ca_file: "clients-ca.crt"
+  #  crl_file: "clients.crl"
+  #  ocsp_url: "https://ocsp.example.com"
+database:
+  type: "null"
+  retention_days: 0
+  #type: "sqlite"
+  #retention_days: 30
+  #path: "./data/events.db"
+  #type: "mongodb"
+  #mongo_uri: "mongodb://localhost:27017"
+  #mongo_db: "event_gateway"
+  #retention_days: 30
+backends:
+  memory:
+    - name: memory-local
+      subscribe:
+        - "sensor/temperature"
+      retention_minutes: 5
+  #mqtt:
+  #  - name: mqtt-local
+  #    url: "tcp://localhost:1883"
+  #    client_id: "event-gateway"
+  #    qos: 1
+  #    subscribe: ["gateway/#"]
+  #nats:
+  #  - name: nats-local
+  #    url: "nats://localhost:4222"
+  #    subscribe: ["gateway.>"]
+  #kafka:
+  #  - name: kafka-local
+  #    brokers: ["localhost:9092"]
+  #    group: "event-gateway"
+  #    subscribe: ["gateway-events"]
+  #rabbitmq:
+  #  - name: rabbitmq-local
+  #    url: "amqps://guest:guest@localhost:5671/"
+  #    exchange: "eventgateway"
+  #    queue_prefix: "eventgateway.rabbitmq-local"
+  #    subscribe: ["gateway.*"]
+  #    force_tls: true
+  #    tls:
+  #      ca_file: "/etc/eventgateway/tls/rabbitmq-ca.crt"
+  #      cert_file: "/etc/eventgateway/tls/client.crt"
+  #      key_file: "/etc/eventgateway/tls/client.key"
+  #      min_version: "TLS1.2"
+routes:
+  - name: mqtt-to-nats
+    from: mqtt-local
+    topic: "gateway.*"
+    to: ["nats-local"]
+    enabled: true
+  - name: nats-to-kafka
+    from: nats-local
+    topic: "gateway.>"
+    to: ["kafka-local"]
+    enabled: true
+  - name: rest-to-all
+    from: ""
+    topic: "gateway.*"
+    to: ["mqtt-local", "nats-local", "kafka-local"]
+    enabled: true
